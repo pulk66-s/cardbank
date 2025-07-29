@@ -1,0 +1,76 @@
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: cardbank-mysql-dev
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: cardbank
+      MYSQL_USER: cardbank_user
+      MYSQL_PASSWORD: cardbank_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data_dev:/var/lib/mysql
+    networks:
+      - cardbank-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # NestJS Backend (Development)
+  backend-dev:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: cardbank-backend-dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+      - "9229:9229" # Debug port
+    environment:
+      - NODE_ENV=development
+      - DB_TYPE=mysql
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USERNAME=cardbank_user
+      - DB_PASSWORD=cardbank_password
+      - DB_DATABASE=cardbank
+      - JWT_SECRET=dev-secret-key-not-for-production
+      - PORT=3000
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cardbank-network
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    command: npm run start:dev
+
+  # phpMyAdmin (for database management)
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: cardbank-phpmyadmin-dev
+    restart: unless-stopped
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: cardbank_user
+      PMA_PASSWORD: cardbank_password
+    ports:
+      - "8080:80"
+    depends_on:
+      - mysql
+    networks:
+      - cardbank-network
+
+volumes:
+  mysql_data_dev:
+    driver: local
+
+networks:
+  cardbank-network:
+    driver: bridge
