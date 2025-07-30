@@ -35,6 +35,13 @@ export class CreateCardDto {
   forSale?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  verified?: boolean;
+
+  @IsOptional()
+  verificationStatus?: string;
+
+  @IsOptional()
   notes?: string;
 }
 
@@ -73,6 +80,13 @@ export class UpdateCardDto {
   forSale?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  verified?: boolean;
+
+  @IsOptional()
+  verificationStatus?: string;
+
+  @IsOptional()
   notes?: string;
 }
 
@@ -87,6 +101,8 @@ export class CardResponseDto {
   condition?: string;
   quantity: number;
   forSale: boolean;
+  verified: boolean;
+  verificationStatus?: string;
   notes?: string;
   ownerId: number;
   owner?: {

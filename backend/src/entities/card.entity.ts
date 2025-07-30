@@ -46,6 +46,13 @@ export class Card {
   @Column({ default: false })
   forSale: boolean;
 
+  @Column({ default: false })
+  verified: boolean;
+
+  @Column({ nullable: true })
+  @IsOptional()
+  verificationStatus: string;
+
   @Column({ type: 'text', nullable: true })
   @IsOptional()
   notes: string;
