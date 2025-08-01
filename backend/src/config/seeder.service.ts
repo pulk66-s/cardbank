@@ -1,9 +1,13 @@
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Role, Permission, User, Card, Trade, Order, Cart, TradeItem, OrderItem, CartItem } from '../entities';
+import { Role, Permission, User, Card, Trade, Order, Cart, TradeItem, OrderItem, CartItem, Media } from '../entities';
 import { TradeStatus } from '../entities/trade.entity';
 import { OrderStatus, PaymentStatus } from '../entities/order.entity';
+import { MediaType } from '../entities/media.entity';
+import { BucketStorageService } from '../storage/bucket-storage.service';
+import { ThumbnailService } from '../storage/thumbnail.service';
+import { SampleMediaGenerator } from './sample-media-generator';
 
 @Injectable()
 export class SeederService implements OnApplicationBootstrap {
@@ -16,6 +20,8 @@ export class SeederService implements OnApplicationBootstrap {
     private userRepository: Repository<User>,
     @InjectRepository(Card)
     private cardRepository: Repository<Card>,
+    @InjectRepository(Media)
+    private mediaRepository: Repository<Media>,
     @InjectRepository(Trade)
     private tradeRepository: Repository<Trade>,
     @InjectRepository(Order)
@@ -28,6 +34,8 @@ export class SeederService implements OnApplicationBootstrap {
     private orderItemRepository: Repository<OrderItem>,
     @InjectRepository(CartItem)
     private cartItemRepository: Repository<CartItem>,
+    private bucketStorageService: BucketStorageService,
+    private thumbnailService: ThumbnailService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -35,6 +43,7 @@ export class SeederService implements OnApplicationBootstrap {
     await this.createRoles();
     await this.createSampleUsers();
     await this.createSampleCards();
+    await this.createSampleMedia();
     await this.createSampleTrades();
     await this.createSampleOrders();
     await this.createSampleCarts();
@@ -514,6 +523,134 @@ export class SeederService implements OnApplicationBootstrap {
         console.log(`Created sample card: ${cardData.name}`);
       }
     }
+  }
+
+  private async createSampleMedia() {
+    console.log('Creating sample media files...');
+
+    // Get first 5 cards to attach media to (avoid overwhelming the system)
+    const cards = await this.cardRepository.find({ take: 5 });
+    
+    if (cards.length === 0) {
+      console.log('No cards found, skipping media creation');
+      return;
+    }
+
+    let mediaIndex = 0;
+
+    for (const card of cards) {
+      // Check if card already has media
+      const existingMedia = await this.mediaRepository.findOne({
+        where: { cardId: card.id }
+      });
+
+      if (existingMedia) {
+        console.log(`Card ${card.name} already has media, skipping`);
+        continue; // Skip if card already has media
+      }
+
+      try {
+        // Create 1-2 media items per card to avoid overwhelming
+        const mediaCount = Math.floor(Math.random() * 2) + 1;
+        
+        for (let i = 0; i < mediaCount; i++) {
+          const isVideo = Math.random() < 0.3; // 30% chance for video
+          const mediaType = isVideo ? 'video' : 'image';
+
+          try {
+            console.log(`Creating sample ${mediaType} for card: ${card.name}`);
+
+            // Generate sample media file
+            const sampleFile = await SampleMediaGenerator.createSampleMediaFile(mediaType, mediaIndex);
+            
+            // Create mock Express.Multer.File object
+            const mockFile: Express.Multer.File = {
+              fieldname: 'file',
+              originalname: sampleFile.originalName,
+              encoding: '7bit',
+              mimetype: sampleFile.mimetype,
+              size: sampleFile.buffer.length,
+              buffer: sampleFile.buffer,
+              destination: '',
+              filename: '',
+              path: '',
+              stream: null as any,
+            };
+
+            // Upload to bucket storage (this will create actual files)
+            const uploadResult = await this.bucketStorageService.uploadFile(
+              mockFile,
+              isVideo ? 'videos' : 'images'
+            );
+
+            // Generate thumbnail
+            let thumbnailResult: any = null;
+            try {
+              if (!isVideo && sampleFile.mimetype.startsWith('image/')) {
+                const thumbnailOptions = this.thumbnailService.getOptimalThumbnailOptions(
+                  sampleFile.buffer.length, 
+                  sampleFile.mimetype
+                );
+                
+                const thumbnailBuffer = await this.thumbnailService.generateImageThumbnail(
+                  sampleFile.buffer, 
+                  thumbnailOptions
+                );
+
+                thumbnailResult = await this.bucketStorageService.uploadThumbnail(
+                  thumbnailBuffer,
+                  uploadResult.objectKey,
+                  'image/jpeg'
+                );
+              } else if (isVideo) {
+                const thumbnailBuffer = await this.thumbnailService.generateVideoThumbnail(
+                  sampleFile.buffer
+                );
+
+                thumbnailResult = await this.bucketStorageService.uploadThumbnail(
+                  thumbnailBuffer,
+                  uploadResult.objectKey,
+                  'image/jpeg'
+                );
+              }
+            } catch (thumbnailError) {
+              console.warn(`Failed to generate thumbnail for ${card.name}:`, thumbnailError.message);
+            }
+
+            // Create media record in database
+            const mediaData = {
+              filename: uploadResult.objectKey.split('/').pop() || uploadResult.objectKey,
+              originalName: sampleFile.originalName,
+              mimetype: sampleFile.mimetype,
+              type: isVideo ? MediaType.VIDEO : MediaType.IMAGE,
+              size: sampleFile.buffer.length,
+              url: uploadResult.url,
+              bucketName: uploadResult.bucketName,
+              objectKey: uploadResult.objectKey,
+              thumbnail: thumbnailResult?.url,
+              thumbnailObjectKey: thumbnailResult?.objectKey,
+              isPrimary: i === 0, // First media is primary
+              cardId: card.id
+            };
+
+            const media = this.mediaRepository.create(mediaData);
+            await this.mediaRepository.save(media);
+            
+            console.log(`✓ Created ${mediaType} media for card: ${card.name} (${uploadResult.objectKey})`);
+            
+          } catch (fileError) {
+            console.error(`Failed to create ${mediaType} for card ${card.name}:`, fileError.message);
+          }
+
+          mediaIndex++;
+        }
+      } catch (error) {
+        console.error(`Failed to create media for card ${card.name}:`, error.message);
+      }
+    }
+
+    console.log('Sample media creation completed');
+    console.log('Check MinIO console at http://localhost:9001 to see uploaded files');
   }
 
   private async createSampleTrades() {

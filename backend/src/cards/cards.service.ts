@@ -22,24 +22,28 @@ export class CardsService {
   }
 
   async findAll(user: User): Promise<Card[]> {
+    const queryBuilder = this.cardRepository.createQueryBuilder('card')
+      .leftJoinAndSelect('card.owner', 'owner')
+      .leftJoinAndSelect('card.media', 'media')
+      .orderBy('card.createdAt', 'DESC')
+      .addOrderBy('media.isPrimary', 'DESC')
+      .addOrderBy('media.createdAt', 'ASC');
+
     // If user is admin, return all cards
     if (user.hasRole('admin')) {
-      return await this.cardRepository.find({
-        relations: ['owner'],
-      });
+      return await queryBuilder.getMany();
     }
 
     // Otherwise, return only user's own cards
-    return await this.cardRepository.find({
-      where: { ownerId: user.id },
-      relations: ['owner'],
-    });
+    return await queryBuilder
+      .where('card.ownerId = :userId', { userId: user.id })
+      .getMany();
   }
 
   async findOne(id: number, user: User): Promise<Card> {
     const card = await this.cardRepository.findOne({
       where: { id },
-      relations: ['owner'],
+      relations: ['owner', 'media'],
     });
 
     if (!card) {
@@ -69,7 +73,7 @@ export class CardsService {
     await this.cardRepository.update(id, updateCardDto);
     const updatedCard = await this.cardRepository.findOne({
       where: { id },
-      relations: ['owner'],
+      relations: ['owner', 'media'],
     });
 
     if (!updatedCard) {
@@ -102,23 +106,26 @@ export class CardsService {
 
     return await this.cardRepository.find({
       where: { ownerId: userId },
-      relations: ['owner'],
+      relations: ['owner', 'media'],
     });
   }
 
   async findCardsForSale(): Promise<Card[]> {
     return await this.cardRepository.createQueryBuilder('card')
       .leftJoinAndSelect('card.owner', 'owner')
+      .leftJoinAndSelect('card.media', 'media')
       .where('card.forSale = :forSale', { forSale: true })
       .andWhere('card.quantity > :quantity', { quantity: 0 })
       .orderBy('card.createdAt', 'DESC')
+      .addOrderBy('media.isPrimary', 'DESC')
+      .addOrderBy('media.createdAt', 'ASC')
       .getMany();
   }
 
   async findAvailableCards(): Promise<Card[]> {
     return await this.cardRepository.find({
       where: { forSale: true },
-      relations: ['owner'],
+      relations: ['owner', 'media'],
       order: { name: 'ASC' },
     });
   }

@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn } from 'typeorm';
 import { IsNotEmpty, IsNumber, IsOptional, IsUrl, Min } from 'class-validator';
 import { User } from './user.entity';
 
@@ -63,6 +63,9 @@ export class Card {
 
   @Column()
   ownerId: number;
+
+  @OneToMany('Media', 'card', { cascade: true })
+  media: any[];
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   createdAt: Date;

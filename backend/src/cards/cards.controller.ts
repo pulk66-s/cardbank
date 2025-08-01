@@ -121,6 +121,7 @@ export class CardsController {
       name: card.name,
       description: card.description,
       value: card.value,
+      verified: card.verified,
       rarity: card.rarity,
       set: card.set,
       imageUrl: card.imageUrl,

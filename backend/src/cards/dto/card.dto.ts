@@ -1,4 +1,5 @@
 import { IsNotEmpty, IsOptional, IsNumber, IsUrl, IsBoolean, Min } from 'class-validator';
+import { MediaResponseDto } from '../../media/dto/media.dto';
 
 export class CreateCardDto {
   @IsNotEmpty()
@@ -111,6 +112,7 @@ export class CardResponseDto {
     lastName: string;
     email: string;
   };
+  media?: MediaResponseDto[];
   createdAt: Date;
   updatedAt: Date;
 }

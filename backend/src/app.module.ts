@@ -9,6 +9,7 @@ import { CardsModule } from './cards/cards.module';
 import { TradesModule } from './trades/trades.module';
 import { CartModule } from './cart/cart.module';
 import { OrdersModule } from './orders/orders.module';
+import { MediaModule } from './media/media.module';
 import { SeederModule } from './config/seeder.module';
 import { databaseConfigFactory } from './config/database.config';
 
@@ -28,6 +29,7 @@ import { databaseConfigFactory } from './config/database.config';
     TradesModule,
     CartModule,
     OrdersModule,
+    MediaModule,
     SeederModule,
   ],
   controllers: [AppController],

@@ -13,12 +13,55 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data_dev:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d
     networks:
       - cardbank-network
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       timeout: 20s
       retries: 10
+
+  # MinIO Object Storage (Self-hosted S3-compatible)
+  minio:
+    image: minio/minio:latest
+    container_name: cardbank-minio-dev
+    restart: unless-stopped
+    ports:
+      - "9000:9000"  # API
+      - "9001:9001"  # Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin123
+    volumes:
+      - minio_data_dev:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - cardbank-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # MinIO Client for bucket initialization
+  minio-setup:
+    image: minio/mc:latest
+    container_name: cardbank-minio-setup
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      sleep 5;
+      /usr/bin/mc alias set cardbankminio http://minio:9000 minioadmin minioadmin123;
+      /usr/bin/mc mb cardbankminio/cardbank-media --ignore-existing;
+      /usr/bin/mc mb cardbankminio/cardbank-thumbnails --ignore-existing;
+      /usr/bin/mc policy set public cardbankminio/cardbank-media;
+      /usr/bin/mc policy set public cardbankminio/cardbank-thumbnails;
+      echo 'MinIO buckets created and configured successfully';
+      "
+    networks:
+      - cardbank-network
 
   # NestJS Backend (Development)
   backend-dev:
@@ -40,8 +83,18 @@ services:
       - DB_DATABASE=cardbank
       - JWT_SECRET=dev-secret-key-not-for-production
       - PORT=3000
+      # MinIO Configuration
+      - S3_ENDPOINT=http://minio:9000
+      - S3_PUBLIC_URL=http://localhost:9000
+      - S3_BUCKET_NAME=cardbank-media
+      - S3_THUMBNAIL_BUCKET=cardbank-thumbnails
+      - S3_ACCESS_KEY=minioadmin
+      - S3_SECRET_KEY=minioadmin123
+      - S3_REGION=us-east-1
     depends_on:
       mysql:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     networks:
       - cardbank-network
@@ -69,6 +122,8 @@ services:
 
 volumes:
   mysql_data_dev:
+    driver: local
+  minio_data_dev:
     driver: local
 
 networks:
